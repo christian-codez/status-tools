@@ -271,38 +271,24 @@ class MainActivity : Activity() {
 
         col.addView(headline("Cut a long video into status-sized clips.", 34f), lin(MATCH, WRAP, top = 26))
 
-        // A worked example: a 2:34 video, re-sliced as the clip length changes.
-        val demoSeconds = 154f
-        val strip = StripView(this, true)
-        col.addView(strip, lin(MATCH, dp(64), top = 26))
-        val ends = FrameLayout(this)
-        ends.addView(label("0:00", 12f, C.MUTED), FrameLayout.LayoutParams(WRAP, WRAP, Gravity.START))
-        ends.addView(label("2:34", 12f, C.MUTED), FrameLayout.LayoutParams(WRAP, WRAP, Gravity.END))
-        col.addView(ends, lin(MATCH, WRAP, top = 8))
-        val example = label("", 15f, C.TEXT)
-        col.addView(example, lin(MATCH, WRAP, top = 8))
-
-        col.addView(label("Clip length", 15f, C.TEXT, true), lin(MATCH, WRAP, top = 26))
+        col.addView(label("Clip length", 15f, C.TEXT, true), lin(MATCH, WRAP, top = 28))
         var mark: (Int) -> Unit = { }
         val control = segmented { seconds ->
             prefs.edit().putInt("limit", seconds).apply()
             mark(seconds)
-            val parts = slices(demoSeconds, seconds)
-            strip.setParts(parts)
-            example.text = "A 2:34 video becomes " + parts.size + " clips."
         }
         mark = control.second
         col.addView(control.first, lin(MATCH, WRAP, top = 10))
         col.addView(label("Match WhatsApp's current status limit.", 13f, C.MUTED), lin(MATCH, WRAP, top = 10))
-        val limit = prefs.getInt("limit", 60)
-        mark(limit)
-        strip.setParts(slices(demoSeconds, limit))
-        example.text = "A 2:34 video becomes " + slices(demoSeconds, limit).size + " clips."
+        mark(prefs.getInt("limit", 60))
 
         col.addView(pill("Choose a video", R.drawable.ic_video) { pickVideo() }.view, lin(MATCH, WRAP, top = 26))
-        val note = label("Clips stay on your phone and are deleted after you post.", 13f, C.MUTED)
+        val note = label("Clips stay on your phone and are deleted after you post.", 12f, C.MUTED)
         note.gravity = Gravity.CENTER
-        col.addView(note, lin(MATCH, WRAP, top = 12))
+        note.maxLines = 1
+        // Stays on one line: it shrinks a little on narrow phones instead of wrapping.
+        note.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        col.addView(note, lin(MATCH, dp(20), top = 12, left = -16, right = -16))
 
         col.addView(View(this), lin(MATCH, 0, 1f))
         val foot = LinearLayout(this)
@@ -508,7 +494,7 @@ class MainActivity : Activity() {
         notice.orientation = LinearLayout.HORIZONTAL
         notice.addView(icon(R.drawable.ic_clock, C.MUTED), lin(dp(16), dp(16), top = 1))
         notice.addView(
-            label("Temporary. Deleted when you leave this screen or close the app.", 13f, C.MUTED),
+            label("Temporary. Deleted as soon as you leave.", 13f, C.MUTED).also { it.maxLines = 1 },
             lin(0, WRAP, 1f, left = 10)
         )
         col.addView(notice, lin(MATCH, WRAP, top = 14))

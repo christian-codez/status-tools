@@ -298,7 +298,7 @@ class DoodleDrawable(ctx: Context) : Drawable() {
         m.setRotate(-10f)
         shader.setLocalMatrix(m)
         paint.shader = shader
-        paint.alpha = 15
+        paint.alpha = 9
     }
 
     override fun draw(canvas: Canvas) {
