@@ -283,12 +283,11 @@ class MainActivity : Activity() {
         mark(prefs.getInt("limit", 60))
 
         col.addView(pill("Choose a video", R.drawable.ic_video) { pickVideo() }.view, lin(MATCH, WRAP, top = 26))
-        val note = label("Clips stay on your phone and are deleted after you post.", 12f, C.MUTED)
+        // Kept short so it fits one line on any phone without being cut off.
+        val note = label("On-device only. Deleted after you post.", 12f, C.MUTED)
         note.gravity = Gravity.CENTER
         note.maxLines = 1
-        // Stays on one line: it shrinks a little on narrow phones instead of wrapping.
-        note.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-        col.addView(note, lin(MATCH, dp(20), top = 12, left = -16, right = -16))
+        col.addView(note, lin(MATCH, WRAP, top = 12))
 
         col.addView(View(this), lin(MATCH, 0, 1f))
         val foot = LinearLayout(this)
