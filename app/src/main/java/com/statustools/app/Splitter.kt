@@ -1,15 +1,14 @@
 package com.statustools.app
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
 import android.provider.OpenableColumns
-import org.json.JSONArray
-import org.json.JSONObject
+import androidx.core.content.FileProvider
+import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 
@@ -31,17 +30,32 @@ class SplitResult(
  * clip ends at the last key frame that keeps it within the limit. Clips are
  * therefore the chosen length or a little shorter. If a video has no key frame
  * inside the limit, that one clip runs to the next key frame and is longer.
+ *
+ * Clips are temporary. They are written to the app's private cache, shared
+ * with other apps through a FileProvider, and removed by [clearClips].
  */
 object Splitter {
+    private const val AUTHORITY = "com.statustools.app.clips"
+
+    private fun clipsDir(ctx: Context): File = File(ctx.cacheDir, "clips")
+
+    /** Deletes every clip the app has made. */
+    fun clearClips(ctx: Context) {
+        val files = clipsDir(ctx).listFiles() ?: return
+        for (f in files) f.delete()
+    }
 
     fun split(ctx: Context, source: Uri, limitSec: Int, onProgress: (Int) -> Unit): SplitResult {
         val title = displayName(ctx, source) ?: "Video.mp4"
-        val base = title.substringBeforeLast('.').ifEmpty { "Video" }
+        val base = title.substringBeforeLast('.').replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").trim().take(60).ifEmpty { "Video" }
+        val dir = clipsDir(ctx)
+        dir.mkdirs()
+        clearClips(ctx)
         val limitUs = limitSec * 1_000_000L
 
         val video = MediaExtractor()
         var audio: MediaExtractor? = null
-        val made = ArrayList<Uri>()
+        val made = ArrayList<File>()
         try {
             video.setDataSource(ctx, source, null)
             val videoTrack = findTrack(video, "video/")
@@ -102,13 +116,10 @@ object Splitter {
                 val last = i == starts.size - 1
                 val to = if (last) Long.MAX_VALUE else starts[i + 1]
                 val name = base + " part " + (i + 1) + ".mp4"
-                val out = Gallery.createPending(ctx, name, "video/mp4", true)
-                made.add(out)
-
-                val pfd = ctx.contentResolver.openFileDescriptor(out, "rw")
-                    ?: throw IOException("Couldn't open a file in the gallery")
-                try {
-                    val muxer = MediaMuxer(pfd.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                val file = File(dir, name)
+                made.add(file)
+                run {
+                    val muxer = MediaMuxer(file.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
                     var started = false
                     try {
                         val videoOut = muxer.addTrack(videoFormat)
@@ -189,17 +200,14 @@ object Splitter {
                         }
                         muxer.release()
                     }
-                } finally {
-                    pfd.close()
                 }
 
-                Gallery.publish(ctx, out)
-                clips.add(Clip(out, name, from, if (last) maxOf(durationUs, from) else to))
+                clips.add(Clip(FileProvider.getUriForFile(ctx, AUTHORITY, file), name, from, if (last) maxOf(durationUs, from) else to))
             }
 
             return SplitResult(title, durationUs, limitSec, overLimit, System.currentTimeMillis(), clips)
         } catch (e: Exception) {
-            for (uri in made) Gallery.discard(ctx, uri)
+            for (f in made) f.delete()
             throw e
         } finally {
             video.release()
@@ -227,60 +235,5 @@ object Splitter {
         } catch (e: Exception) {
             null
         }
-    }
-}
-
-/** Remembers the last few splits so they can be reopened from the home screen. */
-object Recents {
-    private const val KEY = "recents"
-    private const val MAX = 5
-
-    fun load(prefs: SharedPreferences): List<SplitResult> {
-        val out = ArrayList<SplitResult>()
-        try {
-            val arr = JSONArray(prefs.getString(KEY, null) ?: "[]")
-            for (i in 0 until arr.length()) {
-                val o = arr.getJSONObject(i)
-                val clipsJson = o.getJSONArray("clips")
-                val clips = ArrayList<Clip>()
-                for (j in 0 until clipsJson.length()) {
-                    val c = clipsJson.getJSONObject(j)
-                    clips.add(Clip(Uri.parse(c.getString("uri")), c.getString("name"), c.getLong("from"), c.getLong("to")))
-                }
-                out.add(
-                    SplitResult(
-                        o.getString("title"),
-                        o.getLong("duration"),
-                        o.getInt("limit"),
-                        o.optBoolean("over", false),
-                        o.getLong("date"),
-                        clips
-                    )
-                )
-            }
-        } catch (e: Exception) {
-            // A damaged list is treated as empty.
-        }
-        return out
-    }
-
-    fun add(prefs: SharedPreferences, result: SplitResult) {
-        val all = ArrayList<SplitResult>()
-        all.add(result)
-        all.addAll(load(prefs))
-        val arr = JSONArray()
-        for (r in all.take(MAX)) {
-            val clips = JSONArray()
-            for (c in r.clips) {
-                clips.put(
-                    JSONObject().put("uri", c.uri.toString()).put("name", c.name).put("from", c.startUs).put("to", c.endUs)
-                )
-            }
-            arr.put(
-                JSONObject().put("title", r.title).put("duration", r.durationUs).put("limit", r.limitSec)
-                    .put("over", r.overLimit).put("date", r.dateMs).put("clips", clips)
-            )
-        }
-        prefs.edit().putString(KEY, arr.toString()).apply()
     }
 }

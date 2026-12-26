@@ -25,9 +25,9 @@ The app checks for a newer build each time it opens and shows an "Update availab
 
 Clips are cut without re-encoding, so splitting takes seconds and loses no quality. A clip can only start on one of the video's key frames, so each clip is the chosen length or a little shorter. If a video has no key frame within the limit, that clip runs longer and the app says so.
 
-## Where things are saved
+## Where things are kept
 
-- Clips: gallery, `Movies/Status Tools`
+- Clips: nowhere permanent. They live in the app's private cache and are deleted when you leave the clips screen or close the app.
 - Saved statuses: gallery, `Movies/Status Tools` and `Pictures/Status Tools`
 
 ## Building it yourself

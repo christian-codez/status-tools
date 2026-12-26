@@ -72,6 +72,7 @@ class MainActivity : Activity() {
         navBar = buildNav()
         root.addView(navBar, LinearLayout.LayoutParams(MATCH, WRAP))
         setContentView(root)
+        Splitter.clearClips(this) // clips left behind if the app was killed
         showTab(0)
         handleInstallStatus(intent)
         checkForUpdate(true)
@@ -79,6 +80,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (isFinishing) Splitter.clearClips(applicationContext)
         worker.shutdown()
         net.shutdown()
     }
@@ -129,6 +131,7 @@ class MainActivity : Activity() {
     }
 
     private fun showTab(index: Int) {
+        if (inClips) Splitter.clearClips(this) // clips are temporary: leaving the clips screen removes them
         tab = index
         inClips = false
         navBar.visibility = View.VISIBLE
@@ -231,40 +234,6 @@ class MainActivity : Activity() {
             label("Set this to WhatsApp's current status limit. Each clip is cut to this length or a little shorter.", 13f, C.MUTED),
             lin(MATCH, WRAP, top = 10)
         )
-
-        val recents = Recents.load(prefs)
-        if (recents.isNotEmpty()) {
-            col.addView(label("Recent splits", 15f, C.TEXT, true), lin(MATCH, WRAP, top = 20))
-            for (r in recents) {
-                val row = LinearLayout(this)
-                row.orientation = LinearLayout.HORIZONTAL
-                row.gravity = Gravity.CENTER_VERTICAL
-                row.background = pressable(box(C.SURFACE, 12))
-                row.setPadding(dp(14), 0, dp(14), 0)
-                row.isClickable = true
-                row.isFocusable = true
-                row.setOnClickListener { openRecent(r) }
-
-                val thumb = FrameLayout(this)
-                thumb.background = box(C.LINE, 8)
-                thumb.addView(icon(R.drawable.ic_video, C.MUTED), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
-                row.addView(thumb, LinearLayout.LayoutParams(dp(40), dp(40)))
-
-                val texts = LinearLayout(this)
-                texts.orientation = LinearLayout.VERTICAL
-                val name = label(r.title, 15f, C.TEXT, true)
-                name.maxLines = 1
-                name.ellipsize = TextUtils.TruncateAt.END
-                texts.addView(name)
-                val count = r.clips.size
-                val whenText = DateUtils.getRelativeTimeSpanString(r.dateMs, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS)
-                texts.addView(label("" + count + (if (count == 1) " clip" else " clips") + " · " + whenText, 13f, C.MUTED))
-                row.addView(texts, lin(0, WRAP, 1f, left = 12, right = 8))
-
-                row.addView(icon(R.drawable.ic_chevron, C.MUTED), LinearLayout.LayoutParams(dp(18), dp(18)))
-                col.addView(row, lin(MATCH, dp(64), top = 10))
-            }
-        }
 
         val version = label("Version " + Updater.versionName(this) + " · Check for updates", 13f, C.MUTED, true)
         version.gravity = Gravity.CENTER
@@ -378,15 +347,6 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun openRecent(r: SplitResult) {
-        val remaining = r.clips.filter { Gallery.exists(this, it.uri) }
-        if (remaining.isEmpty()) {
-            toast("These clips have been deleted from your gallery.")
-            return
-        }
-        clipsScreen(SplitResult(r.title, r.durationUs, r.limitSec, r.overLimit, r.dateMs, remaining))
-    }
-
     private fun startSplit(source: Uri) {
         busy = true
         inClips = true
@@ -408,7 +368,6 @@ class MainActivity : Activity() {
                 }
                 runOnUiThread {
                     busy = false
-                    Recents.add(prefs, result)
                     if (!isDestroyed) clipsScreen(result)
                 }
             } catch (e: Exception) {
@@ -481,7 +440,7 @@ class MainActivity : Activity() {
         col.addView(scroll, lin(MATCH, 0, 1f, top = 14))
 
         col.addView(
-            label("The clips are saved in your gallery, in Movies › " + Gallery.FOLDER + ". WhatsApp opens with all of them attached, in order, and you confirm the post there.", 13f, C.MUTED),
+            label("These clips are temporary and are not saved to your gallery. They are deleted when you leave this screen or close the app, so post them first. WhatsApp opens with all of them attached, in order, and you confirm the post there.", 13f, C.MUTED),
             lin(MATCH, WRAP, top = 12)
         )
         val uris = ArrayList<Uri>()
@@ -707,7 +666,7 @@ class MainActivity : Activity() {
         val col = column(24, 24, 24, 0)
         col.addView(label("Saved", 28f, C.TEXT, true))
         col.addView(
-            label("Also in your gallery, in the " + Gallery.FOLDER + " album. Tap a thumbnail to select several.", 14f, C.MUTED),
+            label("Statuses you have saved. They are also in your gallery, in the " + Gallery.FOLDER + " album. Tap a thumbnail to select several.", 14f, C.MUTED),
             lin(MATCH, WRAP, top = 6)
         )
 
@@ -716,7 +675,7 @@ class MainActivity : Activity() {
         for (item in items) present.add(item.uri.toString())
         savedSelected.retainAll(present)
         if (items.isEmpty()) {
-            val empty = label("Nothing saved yet. Clips you split and statuses you save appear here.", 14f, C.MUTED)
+            val empty = label("Nothing saved yet. Statuses you save appear here.", 14f, C.MUTED)
             empty.gravity = Gravity.CENTER
             col.addView(empty, lin(MATCH, 0, 1f))
             return col
