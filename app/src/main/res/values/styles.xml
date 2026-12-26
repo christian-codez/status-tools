@@ -3,6 +3,7 @@
     <color name="bg">#0B141A</color>
     <color name="surface">#1F2C34</color>
     <color name="accent">#00A884</color>
+    <color name="icon_bg">#5B4FE0</color>
 
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
