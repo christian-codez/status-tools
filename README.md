@@ -5,7 +5,7 @@ An Android app with two jobs:
 - **Split a long video** into clips that fit WhatsApp's status length limit (30, 60 or 90 seconds), then hand them to WhatsApp in order.
 - **Save statuses** you have already viewed in WhatsApp to your gallery.
 
-Works on Android 10 and newer. The app asks for no storage permission and has no internet access. It can read one folder, the WhatsApp statuses folder, and only after you pick it in Android's folder picker.
+Works on Android 10 and newer. The app asks for no storage permission. It can read one folder, the WhatsApp statuses folder, and only after you pick it in Android's folder picker. It uses the internet for one thing: checking this repository's releases for a newer build.
 
 ## Getting the app onto your phone
 
@@ -16,6 +16,10 @@ Every push to the `main` branch builds the app on GitHub:
 3. Android asks you to allow installs from your browser the first time. Allow it, then install.
 
 Play Protect may warn that it doesn't recognise the developer. That is expected for an app you built yourself.
+
+## Updating
+
+The app checks for a newer build each time it opens and shows an "Update available" card on the first screen. Tap "Update now", then confirm when Android asks. The first time, Android also asks you to allow Status Tools to install apps. "Check for updates" at the bottom of the first screen checks on demand.
 
 ## How the splitter cuts
 

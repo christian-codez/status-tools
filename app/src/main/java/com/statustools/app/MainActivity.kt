@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageInstaller
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
@@ -47,6 +48,13 @@ class MainActivity : Activity() {
     // Statuses tab
     private val selected = LinkedHashSet<String>()
 
+    // Updates
+    private val net = Executors.newSingleThreadExecutor()
+    private var update: UpdateInfo? = null
+    private var updating = false
+    private var updateStatus: String? = null
+    private var updateLabel: TextView? = null
+
     // Saved tab
     private val savedSelected = LinkedHashSet<String>()
     private var showVideos = true
@@ -65,11 +73,19 @@ class MainActivity : Activity() {
         root.addView(navBar, LinearLayout.LayoutParams(MATCH, WRAP))
         setContentView(root)
         showTab(0)
+        handleInstallStatus(intent)
+        checkForUpdate(true)
     }
 
     override fun onDestroy() {
         super.onDestroy()
         worker.shutdown()
+        net.shutdown()
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        handleInstallStatus(intent)
     }
 
     @Deprecated("Deprecated in Java")
@@ -153,6 +169,24 @@ class MainActivity : Activity() {
     private fun homeScreen(): View {
         val col = column(24, 24, 24, 24)
 
+        updateLabel = null
+        val available = update
+        if (available != null) {
+            val banner = column(16, 14, 16, 14)
+            banner.background = box(C.ACCENT_DIM, 12, C.ACCENT, 1)
+            banner.addView(label("Update available", 15f, C.TEXT, true))
+            val status = label(
+                updateStatus ?: ("Build " + available.build + " is ready. You have build " + Updater.currentBuild(this) + "."),
+                13f, C.TEXT
+            )
+            banner.addView(status, lin(MATCH, WRAP, top = 4))
+            updateLabel = status
+            if (!updating) {
+                banner.addView(button("Update now", true) { startUpdate(available) }, lin(MATCH, WRAP, top = 12))
+            }
+            col.addView(banner, lin(MATCH, WRAP, bottom = 20))
+        }
+
         val brand = label("STATUS TOOLS", 13f, C.MUTED, true)
         brand.letterSpacing = 0.04f
         col.addView(brand)
@@ -232,9 +266,105 @@ class MainActivity : Activity() {
             }
         }
 
+        val version = label("Version " + Updater.versionName(this) + " · Check for updates", 13f, C.MUTED, true)
+        version.gravity = Gravity.CENTER
+        version.isClickable = true
+        version.isFocusable = true
+        version.setOnClickListener { checkForUpdate(false) }
+        col.addView(version, lin(MATCH, dp(44), top = 16))
+
         val scroll = ScrollView(this)
         scroll.addView(col)
         return scroll
+    }
+
+    // ---------------------------------------------------------------- updates
+
+    private fun refreshHome() {
+        if (!isDestroyed && tab == 0 && !inClips && !busy) showTab(0)
+    }
+
+    private fun checkForUpdate(silent: Boolean) {
+        if (!silent) toast("Checking for updates")
+        val app = applicationContext
+        net.execute {
+            var found: UpdateInfo? = null
+            var failed = false
+            try {
+                found = Updater.check(app)
+            } catch (e: Exception) {
+                failed = true
+            }
+            val result = found
+            val error = failed
+            runOnUiThread {
+                if (error) {
+                    if (!silent) toast("Couldn't check for updates. Check your internet connection.")
+                } else {
+                    if (!updating) update = result
+                    if (result == null && !silent) toast("You have the latest version.")
+                    if (result != null) refreshHome()
+                }
+            }
+        }
+    }
+
+    private fun startUpdate(info: UpdateInfo) {
+        if (updating) return
+        updating = true
+        updateStatus = "Downloading the update"
+        refreshHome()
+        val activity = this
+        net.execute {
+            try {
+                Updater.downloadAndInstall(activity, info) { percent ->
+                    runOnUiThread {
+                        updateStatus = "Downloading the update, $percent%"
+                        updateLabel?.text = updateStatus
+                    }
+                }
+                runOnUiThread {
+                    updateStatus = "Downloaded. Confirm the install when Android asks."
+                    updateLabel?.text = updateStatus
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    updating = false
+                    updateStatus = null
+                    refreshHome()
+                    toast("Couldn't install from inside the app, so the download is opening in your browser.")
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.url)))
+                    } catch (e2: Exception) {
+                        toast("No browser is available on this phone.")
+                    }
+                }
+            }
+        }
+    }
+
+    /** Android reports each step of an install here (see Updater.downloadAndInstall). */
+    private fun handleInstallStatus(intent: Intent?) {
+        if (intent == null || intent.action != Updater.ACTION_INSTALL_STATUS) return
+        val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            @Suppress("DEPRECATION")
+            val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+            if (confirm != null) {
+                try {
+                    startActivity(confirm)
+                } catch (e: Exception) {
+                    toast("Android couldn't open the install prompt.")
+                }
+            }
+            return
+        }
+        if (status == PackageInstaller.STATUS_SUCCESS) return
+        updating = false
+        updateStatus = null
+        val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+        toast("The update wasn't installed" + (if (message.isNullOrEmpty()) "." else ": $message"))
+        refreshHome()
     }
 
     private fun pickVideo() {
