@@ -30,6 +30,10 @@ Clips are cut without re-encoding, so splitting takes seconds and loses no quali
 - Clips: nowhere permanent. They live in the app's private cache and are deleted when you leave the clips screen or close the app.
 - Saved statuses: gallery, `Movies/Status Tools` and `Pictures/Status Tools`
 
+## Typefaces
+
+Headlines use Bricolage Grotesque and everything else uses Onest, both under the SIL Open Font License. The GitHub build downloads them from the Google Fonts repository into `app/src/main/assets/fonts`. Without them the app falls back to the phone's own font.
+
 ## Building it yourself
 
 With Android Studio, open this folder and press Run. From a terminal with the Android SDK and Gradle 8.9 or newer installed: `gradle assembleDebug`.

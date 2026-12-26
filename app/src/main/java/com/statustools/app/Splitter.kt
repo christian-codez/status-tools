@@ -12,6 +12,8 @@ import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
 
+class VideoInfo(val name: String, val durationMs: Long, val frame: android.graphics.Bitmap?)
+
 class Clip(val uri: Uri, val name: String, val startUs: Long, val endUs: Long)
 
 class SplitResult(
@@ -213,6 +215,27 @@ object Splitter {
             video.release()
             audio?.release()
         }
+    }
+
+    /** Reads what the preview screen shows: the name, the length and one frame. Call off the main thread. */
+    fun describe(ctx: Context, source: Uri): VideoInfo {
+        val name = displayName(ctx, source) ?: "Video.mp4"
+        var duration = 0L
+        var frame: android.graphics.Bitmap? = null
+        val r = android.media.MediaMetadataRetriever()
+        try {
+            r.setDataSource(ctx, source)
+            duration = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            frame = r.getScaledFrameAtTime(-1L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 1080, 1080)
+        } catch (e: Exception) {
+            // The preview shows what could be read; splitting reports its own errors.
+        } finally {
+            try {
+                r.release()
+            } catch (e: Exception) {
+            }
+        }
+        return VideoInfo(name, duration, frame)
     }
 
     private fun findTrack(extractor: MediaExtractor, prefix: String): Int {

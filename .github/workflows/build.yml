@@ -23,6 +23,14 @@ jobs:
         with:
           gradle-version: 8.11.1
 
+      - name: Fetch the typefaces
+        run: |
+          mkdir -p app/src/main/assets/fonts
+          base=https://raw.githubusercontent.com/google/fonts/main/ofl
+          curl -fsSL -o app/src/main/assets/fonts/bricolage.ttf "$base/bricolagegrotesque/BricolageGrotesque%5Bopsz%2Cwdth%2Cwght%5D.ttf"
+          curl -fsSL -o app/src/main/assets/fonts/onest.ttf "$base/onest/Onest%5Bwght%5D.ttf"
+          ls -la app/src/main/assets/fonts
+
       - name: Build the app
         run: gradle assembleDebug --no-daemon --stacktrace
 
