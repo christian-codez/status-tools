@@ -467,24 +467,60 @@ class MainActivity : Activity() {
         strip.setParts(parts)
         col.addView(strip, lin(MATCH, dp(44), top = 20))
 
+        // The clips as a three-across grid, like Statuses and Saved. Each tile shows a frame from its clip.
         val list = column(0, 0, 0, 0)
+        var line: LinearLayout? = null
         for (i in r.clips.indices) {
             val clip = r.clips[i]
-            val row = LinearLayout(this)
-            row.orientation = LinearLayout.HORIZONTAL
-            row.gravity = Gravity.CENTER_VERTICAL
-            row.isClickable = true
-            row.isFocusable = true
-            row.contentDescription = "Play part " + (i + 1)
-            row.setOnClickListener { openItem(clip.uri, "video/mp4") }
-            row.addView(label("" + (i + 1), 14f, C.MUTED), LinearLayout.LayoutParams(dp(26), WRAP))
-            row.addView(label("Part " + (i + 1), 15f, C.TEXT, true), lin(0, WRAP, 1f))
-            row.addView(label(fmtClock(clip.startUs) + " to " + fmtClock(clip.endUs), 14f, C.MUTED))
-            row.addView(icon(R.drawable.ic_play, C.TEXT), lin(dp(16), dp(16), left = 14))
-            list.addView(row, LinearLayout.LayoutParams(MATCH, dp(52)))
-            val rule = View(this)
-            rule.setBackgroundColor(C.LINE)
-            list.addView(rule, LinearLayout.LayoutParams(MATCH, dp(1)))
+            if (i % 3 == 0) {
+                val made = LinearLayout(this)
+                made.orientation = LinearLayout.HORIZONTAL
+                list.addView(made, lin(MATCH, dp(156), top = if (i == 0) 0 else 6))
+                line = made
+            }
+            val tile = FrameLayout(this)
+            tile.background = box(C.RAMP[i % C.RAMP.size], 10)
+            tile.clipToOutline = true
+            tile.isClickable = true
+            tile.isFocusable = true
+            tile.contentDescription = "Play part " + (i + 1) + ", " + fmtClock(clip.startUs) + " to " + fmtClock(clip.endUs)
+            tile.setOnClickListener { openItem(clip.uri, "video/mp4") }
+
+            val image = ImageView(this)
+            image.scaleType = ImageView.ScaleType.CENTER_CROP
+            tile.addView(image, FrameLayout.LayoutParams(MATCH, MATCH))
+            thumbs.load(clip.uri, true, false, image) { }
+
+            val part = label("Part " + (i + 1), 13f, C.PALE, true)
+            part.background = box(C.SCRIM, 6)
+            part.setPadding(dp(6), dp(2), dp(6), dp(2))
+            val partParams = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.TOP or Gravity.START)
+            partParams.setMargins(dp(6), dp(6), 0, 0)
+            tile.addView(part, partParams)
+
+            val range = label(fmtClock(clip.startUs) + " to " + fmtClock(clip.endUs), 12f, C.TEXT, true)
+            range.maxLines = 1
+            range.background = box(C.SCRIM, 6)
+            range.setPadding(dp(6), dp(2), dp(6), dp(2))
+            val rangeParams = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.START)
+            rangeParams.setMargins(dp(6), 0, 0, dp(6))
+            tile.addView(range, rangeParams)
+
+            val play = icon(R.drawable.ic_play, C.TEXT)
+            play.background = oval(C.SCRIM)
+            play.setPadding(dp(14), dp(14), dp(14), dp(14))
+            tile.addView(play, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.CENTER))
+
+            val p = LinearLayout.LayoutParams(0, MATCH, 1f)
+            if (i % 3 != 0) p.leftMargin = dp(6)
+            line?.addView(tile, p)
+        }
+        // Fill the last row so its tiles keep the same width as the others.
+        val spare = (3 - r.clips.size % 3) % 3
+        for (k in 0 until spare) {
+            val p = LinearLayout.LayoutParams(0, MATCH, 1f)
+            p.leftMargin = dp(6)
+            line?.addView(View(this), p)
         }
         val scroll = ScrollView(this)
         scroll.addView(list)
