@@ -11,8 +11,10 @@ android {
         applicationId = "com.statustools.app"
         minSdk = 29
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        // Each GitHub build gets a higher number, so a new build always counts as an update.
+        val build = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+        versionCode = build
+        versionName = "1.0.$build"
     }
 
     // A fixed key kept in the repository, so every build is signed the same way

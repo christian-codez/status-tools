@@ -24,6 +24,7 @@ object C {
     val MUTED = Color.parseColor("#8696A0")
     val ACCENT = Color.parseColor("#00A884")
     val ACCENT_DIM = Color.parseColor("#0F2E2A")
+    val DANGER = Color.parseColor("#F15C6D")
 }
 
 const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT

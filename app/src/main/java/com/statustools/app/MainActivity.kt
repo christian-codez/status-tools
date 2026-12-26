@@ -46,6 +46,9 @@ class MainActivity : Activity() {
 
     // Statuses tab
     private val selected = LinkedHashSet<String>()
+
+    // Saved tab
+    private val savedSelected = LinkedHashSet<String>()
     private var showVideos = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -573,14 +576,53 @@ class MainActivity : Activity() {
     private fun savedScreen(): View {
         val col = column(24, 24, 24, 0)
         col.addView(label("Saved", 28f, C.TEXT, true))
-        col.addView(label("Also in your gallery, in the " + Gallery.FOLDER + " album.", 14f, C.MUTED), lin(MATCH, WRAP, top = 6))
+        col.addView(
+            label("Also in your gallery, in the " + Gallery.FOLDER + " album. Tap a thumbnail to select several.", 14f, C.MUTED),
+            lin(MATCH, WRAP, top = 6)
+        )
 
         val items = Gallery.saved(this)
+        val present = HashSet<String>()
+        for (item in items) present.add(item.uri.toString())
+        savedSelected.retainAll(present)
         if (items.isEmpty()) {
             val empty = label("Nothing saved yet. Clips you split and statuses you save appear here.", 14f, C.MUTED)
             empty.gravity = Gravity.CENTER
             col.addView(empty, lin(MATCH, 0, 1f))
             return col
+        }
+
+        fun chosen(): List<SavedItem> = items.filter { savedSelected.contains(it.uri.toString()) }
+
+        val bar = LinearLayout(this)
+        bar.orientation = LinearLayout.HORIZONTAL
+        val shareButton = button("Share", false) {
+            val picked = chosen()
+            val uris = ArrayList<Uri>()
+            for (item in picked) uris.add(item.uri)
+            val mime = when {
+                picked.all { it.isVideo } -> "video/*"
+                picked.none { it.isVideo } -> "image/*"
+                else -> "*/*"
+            }
+            shareItems(uris, mime, false)
+        }
+        val deleteButton = label("", 16f, C.DANGER, true)
+        deleteButton.gravity = Gravity.CENTER
+        deleteButton.background = pressable(box(Color.TRANSPARENT, 12, C.DANGER, 1))
+        deleteButton.minHeight = dp(52)
+        deleteButton.isClickable = true
+        deleteButton.isFocusable = true
+        deleteButton.setOnClickListener { confirmDelete(chosen()) }
+        bar.addView(shareButton, LinearLayout.LayoutParams(0, WRAP, 1f))
+        val deleteParams = LinearLayout.LayoutParams(0, WRAP, 2f)
+        deleteParams.leftMargin = dp(10)
+        bar.addView(deleteButton, deleteParams)
+
+        fun refreshBar() {
+            val n = savedSelected.size
+            bar.visibility = if (n == 0) View.GONE else View.VISIBLE
+            deleteButton.text = "Delete $n selected"
         }
 
         val list = ListView(this)
@@ -589,17 +631,33 @@ class MainActivity : Activity() {
         list.selector = ColorDrawable(Color.TRANSPARENT)
         list.clipToPadding = false
         list.setPadding(0, 0, 0, dp(16))
-        list.adapter = SavedAdapter(items)
+        list.adapter = SavedAdapter(items) { refreshBar() }
         col.addView(list, lin(MATCH, 0, 1f, top = 16))
+        col.addView(bar, lin(MATCH, WRAP, top = 8, bottom = 16))
+        refreshBar()
         return col
     }
 
-    private class Row(val image: ImageView, val name: TextView, val meta: TextView, val share: ImageView, val delete: ImageView)
+    private class Row(
+        val thumb: FrameLayout,
+        val image: ImageView,
+        val check: ImageView,
+        val name: TextView,
+        val meta: TextView,
+        val share: ImageView,
+        val delete: ImageView
+    )
 
-    private inner class SavedAdapter(val items: List<SavedItem>) : BaseAdapter() {
+    private inner class SavedAdapter(val items: List<SavedItem>, val onSelectionChanged: () -> Unit) : BaseAdapter() {
         override fun getCount(): Int = items.size
         override fun getItem(position: Int): Any = items[position]
         override fun getItemId(position: Int): Long = position.toLong()
+
+        private fun toggle(key: String) {
+            if (!savedSelected.remove(key)) savedSelected.add(key)
+            notifyDataSetChanged()
+            onSelectionChanged()
+        }
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val ctx = this@MainActivity
@@ -616,11 +674,21 @@ class MainActivity : Activity() {
                 view.background = pressable(box(C.SURFACE, 12))
                 view.setPadding(dp(12), 0, dp(6), 0)
 
+                val thumb = FrameLayout(ctx)
+                thumb.background = box(C.LINE, 8)
+                thumb.clipToOutline = true
+                thumb.isClickable = true
+                thumb.isFocusable = true
                 val image = ImageView(ctx)
                 image.scaleType = ImageView.ScaleType.CENTER_CROP
-                image.background = box(C.LINE, 8)
-                image.clipToOutline = true
-                view.addView(image, LinearLayout.LayoutParams(dp(52), dp(52)))
+                thumb.addView(image, FrameLayout.LayoutParams(MATCH, MATCH))
+                val check = icon(R.drawable.ic_check, C.BG)
+                check.background = box(C.ACCENT, 10)
+                check.setPadding(dp(4), dp(4), dp(4), dp(4))
+                val checkParams = FrameLayout.LayoutParams(dp(20), dp(20), Gravity.TOP or Gravity.END)
+                checkParams.setMargins(0, dp(4), dp(4), 0)
+                thumb.addView(check, checkParams)
+                view.addView(thumb, LinearLayout.LayoutParams(dp(52), dp(52)))
 
                 val texts = LinearLayout(ctx)
                 texts.orientation = LinearLayout.VERTICAL
@@ -641,53 +709,78 @@ class MainActivity : Activity() {
                     b.isFocusable = true
                     view.addView(b, LinearLayout.LayoutParams(dp(44), dp(44)))
                 }
-                row = Row(image, name, meta, share, delete)
+                row = Row(thumb, image, check, name, meta, share, delete)
                 view.tag = row
             }
 
             val item = items[position]
+            val key = item.uri.toString()
+            val on = savedSelected.contains(key)
             row.name.text = item.name
             val kind = if (item.isVideo) "Video" else "Photo"
             val length = if (item.durationMs > 0) " · " + fmtClock(item.durationMs * 1000L) else ""
             val added = DateUtils.getRelativeTimeSpanString(item.addedSec * 1000L, System.currentTimeMillis(), DateUtils.DAY_IN_MILLIS)
             row.meta.text = kind + length + " · " + added
             val mime = if (item.isVideo) "video/*" else "image/*"
-            view.setOnClickListener { openItem(item.uri, mime) }
+
+            row.check.visibility = if (on) View.VISIBLE else View.GONE
+            row.thumb.foreground = if (on) box(Color.TRANSPARENT, 8, C.ACCENT, 2) else null
+            row.thumb.contentDescription = (if (on) "Deselect " else "Select ") + item.name
+            row.thumb.setOnClickListener { toggle(key) }
+
+            // While a selection is in progress, tapping anywhere on a row adds to it.
+            view.setOnClickListener { if (savedSelected.isEmpty()) openItem(item.uri, mime) else toggle(key) }
+            view.setOnLongClickListener {
+                toggle(key)
+                true
+            }
             row.share.contentDescription = "Share " + item.name
             row.share.setOnClickListener { shareItems(arrayListOf(item.uri), mime, false) }
             row.delete.contentDescription = "Delete " + item.name
-            row.delete.setOnClickListener { confirmDelete(item) }
+            row.delete.setOnClickListener { confirmDelete(listOf(item)) }
             thumbs.load(item.uri, item.isVideo, true, row.image) { }
             return view
         }
     }
 
-    private fun confirmDelete(item: SavedItem) {
+    private fun confirmDelete(items: List<SavedItem>) {
+        if (items.isEmpty()) return
+        val one = items.size == 1
         AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Delete this item?")
-            .setMessage("\"" + item.name + "\" will be removed from your gallery. This can't be undone.")
+            .setTitle(if (one) "Delete this item?" else "Delete " + items.size + " items?")
+            .setMessage(
+                (if (one) "\"" + items[0].name + "\" will be removed from your gallery." else "They will be removed from your gallery.") +
+                    " This can't be undone."
+            )
             .setNegativeButton("Cancel", null)
-            .setPositiveButton("Delete") { _, _ -> deleteItem(item) }
+            .setPositiveButton("Delete") { _, _ -> deleteItems(items) }
             .show()
     }
 
-    private fun deleteItem(item: SavedItem) {
-        try {
-            contentResolver.delete(item.uri, null, null)
-            showTab(2)
-        } catch (e: SecurityException) {
-            // The item was saved by an earlier install of the app, so Android asks the user itself.
-            if (Build.VERSION.SDK_INT >= 30) {
-                try {
-                    val request = MediaStore.createDeleteRequest(contentResolver, listOf(item.uri))
-                    startIntentSenderForResult(request.intentSender, REQ_DELETE, null, 0, 0, 0)
-                } catch (e2: Exception) {
-                    toast("Couldn't delete this item. You can delete it from your gallery app.")
-                }
-            } else {
-                toast("Couldn't delete this item. You can delete it from your gallery app.")
+    private fun deleteItems(items: List<SavedItem>) {
+        // Items saved by an earlier install of the app can't be deleted directly; Android asks the user itself.
+        val blocked = ArrayList<Uri>()
+        for (item in items) {
+            try {
+                contentResolver.delete(item.uri, null, null)
+            } catch (e: SecurityException) {
+                blocked.add(item.uri)
             }
         }
+        savedSelected.clear()
+        showTab(2)
+        if (blocked.isEmpty()) return
+        var asked = false
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                val request = MediaStore.createDeleteRequest(contentResolver, blocked)
+                startIntentSenderForResult(request.intentSender, REQ_DELETE, null, 0, 0, 0)
+                asked = true
+            } catch (e: Exception) {
+                // Reported below.
+            }
+        }
+        if (!asked) toast("Some items couldn't be deleted. You can delete them from your gallery app.")
     }
 
     // ---------------------------------------------------------------- sharing and results
